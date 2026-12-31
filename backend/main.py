@@ -1,7 +1,8 @@
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from ingestion import extract_and_chunk_markdown, extract_and_chunk_pdf
+from vector_store import index_chunks, search_similar_chunks
 
-app = FastAPI(title="Multi-Agent RAG API", version="0.1.0")
+app = FastAPI(title="Multi-Agent RAG API", version="0.2.0")
 
 
 @app.get("/health")
@@ -30,8 +31,23 @@ async def upload_document(file: UploadFile = File(...)):
     else:
         chunks = extract_and_chunk_markdown(file_bytes, filename)
 
+    indexed_count = index_chunks(chunks)
+
     return {
         "filename": filename,
         "total_chunks": len(chunks),
-        "sample_chunks": chunks[:3],
+        "indexed_in_qdrant": indexed_count,
+        "sample_chunks": chunks[:2],
+    }
+
+
+@app.get("/search")
+async def search_documents(
+    query: str = Query(..., description="Search query"),
+    top_k: int = Query(3, ge=1, le=10),
+):
+    results = search_similar_chunks(query=query, top_k=top_k)
+    return {
+        "query": query,
+        "results": results,
     }
